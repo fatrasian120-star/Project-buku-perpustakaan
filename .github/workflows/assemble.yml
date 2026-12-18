@@ -1,0 +1,55 @@
+name: Assemble MP4 dari frame yang sudah dirender
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "ID run render yang frame-nya sudah jadi (angka di URL .../actions/runs/ANGKA)"
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  FRAMES: 1315
+
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          ZIP=$(ls *.zip | head -1)
+          mkdir project && unzip -q "$ZIP" -d project
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          pattern: frames-*
+          merge-multiple: true
+          path: project/frames
+
+      - name: Check frames
+        working-directory: project
+        run: |
+          COUNT=$(ls frames/*.png | wc -l); echo "frames: $COUNT"
+          test "$COUNT" -eq "$FRAMES"
+
+      - name: Join frames + audio into MP4 (1080x1920, 30 fps, -14 LUFS)
+        working-directory: project
+        run: |
+          ffmpeg -y -loglevel error -framerate 30 -i frames/%04d.png -i audio/final_mix.wav \
+            -c:v libx264 -crf 16 -preset slow -pix_fmt yuv420p \
+            -af "loudnorm=I=-14:TP=-1.5:LRA=11" -c:a aac -b:a 192k -shortest -movflags +faststart ../garis-pustaka.mp4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: garis-pustaka-final
+          path: garis-pustaka.mp4
