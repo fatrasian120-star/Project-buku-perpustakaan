@@ -1,11 +1,11 @@
-name: Render Short dari ZIP (paralel)
+name: Render Episode 2 dari ZIP (paralel)
 
 on:
   workflow_dispatch:
 
 env:
-  FRAMES: 1315          # 43,83 detik x 30 fps
-  PER_CHUNK: 33         # 40 job x 33 frame
+  FRAMES: 1254          # 41,79 detik x 30 fps
+  PER_CHUNK: 33         # 38 job x 33 frame
 
 jobs:
   render:
@@ -13,36 +13,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-
       - name: Unzip project
         run: |
-          ZIP=$(ls *.zip | head -1); echo "zip: $ZIP"
+          ZIP=garis-pustaka-ep2.zip; echo "zip: $ZIP"
           mkdir project && unzip -q "$ZIP" -d project
-
       - name: Install three.js
         run: cd project/web && npm install
-
       - name: Chrome wrapper (software WebGL)
         run: |
           printf '#!/bin/sh\nexec google-chrome --no-sandbox --disable-dev-shm-usage --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader "$@"\n' > "$RUNNER_TEMP/chrome.sh"
           chmod +x "$RUNNER_TEMP/chrome.sh"
-
       - name: Render frames chunk ${{ matrix.chunk }}
         working-directory: project
         run: |
           START=$(( ${{ matrix.chunk }} * PER_CHUNK )); END=$(( START + PER_CHUNK - 1 ))
-          CHROME="$RUNNER_TEMP/chrome.sh" node cartoon/make.mjs garis-pustaka/scene.js "out/chunk-${{ matrix.chunk }}" --range "$START-$END"
-
+          CHROME="$RUNNER_TEMP/chrome.sh" node cartoon/make.mjs ep2/scene.js "out/chunk-${{ matrix.chunk }}" --range "$START-$END"
       - uses: actions/upload-artifact@v4
         with:
-          name: frames-${{ matrix.chunk }}
+          name: ep2-frames-${{ matrix.chunk }}
           path: project/out/chunk-${{ matrix.chunk }}
           retention-days: 3
 
@@ -51,35 +45,35 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-
       - name: Unzip project
         run: |
-          ZIP=$(ls *.zip | head -1)
+          ZIP=garis-pustaka-ep2.zip
           mkdir project && unzip -q "$ZIP" -d project
-
-      - name: Install ffmpeg
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-
+      - name: Install ffmpeg + QA deps
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install --quiet numpy pillow
       - uses: actions/download-artifact@v4
         with:
-          pattern: frames-*
+          pattern: ep2-frames-*
           merge-multiple: true
           path: project/frames
-
-      - name: Check frames
+      - name: Check frame count
         working-directory: project
         run: |
           COUNT=$(ls frames/*.png | wc -l); echo "frames: $COUNT"
           test "$COUNT" -eq "$FRAMES"
-
+      - name: Visual QA (over-exposure > 35%, freeze > 12 frames)
+        working-directory: project
+        continue-on-error: true
+        run: python3 tools/qa_frames.py frames
       - name: Join frames + audio into MP4 (1080x1920, 30 fps, -14 LUFS)
         working-directory: project
         run: |
-          ffmpeg -y -loglevel error -framerate 30 -i frames/%04d.png -i audio/final_mix.wav \
+          ffmpeg -y -loglevel error -framerate 30 -i frames/%04d.png -i audio/final_mix2.wav \
             -c:v libx264 -crf 16 -preset slow -pix_fmt yuv420p \
-            -af "loudnorm=I=-14:TP=-1.5:LRA=11" -c:a aac -b:a 192k -shortest -movflags +faststart ../garis-pustaka.mp4
-
+            -af "loudnorm=I=-14:TP=-1.5:LRA=11" -c:a aac -b:a 192k -shortest -movflags +faststart ../garis-pustaka-ep2.mp4
       - uses: actions/upload-artifact@v4
         with:
-          name: garis-pustaka-final
-          path: garis-pustaka.mp4
+          name: garis-pustaka-ep2-final
+          path: garis-pustaka-ep2.mp4
