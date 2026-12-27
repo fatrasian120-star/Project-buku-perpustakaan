@@ -1,0 +1,22 @@
+textures mud: brown_mud_leaves_01
+textures soil: rocks_ground_02
+textures grass: coast_sand_rocks_02
+textures bamboo: bamboo_wall
+textures roof tile: rubber_tiles
+textures rock: aerial_rocks_02
+textures plaster: concrete_floor_worn_001
+textures wood plank: laminate_floor_02
+textures burlap: hessian_230
+models banana: bananas
+models palm: tidak ada
+models grass: grass_medium_01
+models fern: fern_02
+models rock: rock_moss_set_02
+models bucket: wooden_bucket_02
+models basket: wicker_basket_01
+models barrel: Barrel_01
+models pot: potted_plant_02
+models crate: treasure_chest
+hdris field: moonless_golf
+hdris farm: belfast_farmhouse
+hdris meadow: lilienstein
