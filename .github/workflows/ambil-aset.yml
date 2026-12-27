@@ -1,0 +1,63 @@
+name: Ambil Aset Poly Haven
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  ambil:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unduh aset CC0
+        run: |
+          cat > /tmp/ambil.py <<'PY'
+          import json, os, urllib.request
+          def get(url):
+              req = urllib.request.Request(url, headers={"User-Agent": "garis-pustaka-shorts/1.0"})
+              return urllib.request.urlopen(req, timeout=120).read()
+          def save(url, path):
+              os.makedirs(os.path.dirname(path), exist_ok=True)
+              open(path, "wb").write(get(url))
+          WANT = {
+              "textures": ["mud", "soil", "grass", "bamboo", "roof tile", "rock", "plaster", "wood plank", "burlap"],
+              "models": ["banana", "palm", "grass", "fern", "rock", "bucket", "basket", "barrel", "pot", "crate"],
+              "hdris": ["field", "farm", "meadow"],
+          }
+          log = []
+          for kind, words in WANT.items():
+              assets = json.loads(get("https://api.polyhaven.com/assets?t=" + kind))
+              taken = set()
+              for word in words:
+                  def text(k, v): return " ".join([k, v.get("name", "")] + v.get("tags", []) + v.get("categories", [])).lower().replace("_", " ")
+                  hits = [k for k, v in assets.items() if word in text(k, v) and k not in taken]
+                  hits.sort(key=lambda k: -assets[k].get("download_count", 0))
+                  if not hits:
+                      log.append(f"{kind} {word}: tidak ada"); continue
+                  a = hits[0]; taken.add(a); out = f"assets/{kind}/{a}"
+                  try:
+                      f = json.loads(get("https://api.polyhaven.com/files/" + a))
+                      if kind == "hdris":
+                          save(f["hdri"]["1k"]["hdr"]["url"], f"{out}/{a}.hdr")
+                      elif kind == "textures":
+                          for m in ("Diffuse", "nor_gl", "Rough"):
+                              if m in f: save(f[m]["1k"]["jpg"]["url"], f"{out}/{m}.jpg")
+                      else:
+                          g = f["gltf"]["1k"]["gltf"]
+                          if sum(x["size"] for x in g["include"].values()) > 40e6:
+                              log.append(f"{kind} {word}: {a} terlalu besar"); continue
+                          save(g["url"], f"{out}/{a}.gltf")
+                          for path, x in g["include"].items(): save(x["url"], f"{out}/{path}")
+                      log.append(f"{kind} {word}: {a}")
+                  except Exception as e:
+                      log.append(f"{kind} {word}: {a} gagal ({e})")
+          os.makedirs("assets", exist_ok=True)
+          open("assets/daftar.txt", "w").write("\n".join(log))
+          print("\n".join(log))
+          PY
+          python3 /tmp/ambil.py
+      - name: Simpan ke repo
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add assets
+          git commit -m "Tambah aset Poly Haven" || exit 0
+          git push
